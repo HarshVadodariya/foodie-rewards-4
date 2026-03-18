@@ -1,0 +1,170 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orders       Order[]
+  reviews      Review[]
+  rewardPoints RewardPoints[]
+
+  @@map("users")
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  @@map("admins")
+}
+
+model Restaurant {
+  id          String   @id @default(cuid())
+  name        String
+  cuisine     String
+  emoji       String   @default("🍽")
+  address     String?
+  minOrder    Int      @default(0)
+  deliveryMin Int      @default(30)
+  deliveryMax Int      @default(45)
+  isOpen      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dishes       Dish[]
+  orders       Order[]
+  rewardPoints RewardPoints[]
+  redeemItems  RedeemItem[]
+
+  @@map("restaurants")
+}
+
+model Dish {
+  id           String   @id @default(cuid())
+  restaurantId String
+  name         String
+  description  String?
+  price        Int      // stored in paise (multiply by 100 for rupees)
+  emoji        String   @default("🍽")
+  category     String   @default("Main")
+  isAvailable  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orderItems   OrderItem[]
+  reviews      Review[]
+
+  @@map("dishes")
+}
+
+model Order {
+  id           String      @id @default(cuid())
+  userId       String
+  restaurantId String
+  status       OrderStatus @default(PLACED)
+  subtotal     Int         // paise
+  tax          Int         // paise
+  total        Int         // paise
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  user         User        @relation(fields: [userId], references: [id])
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id])
+  items        OrderItem[]
+  reviews      Review[]
+  rewardPoints RewardPoints[]
+
+  @@map("orders")
+}
+
+enum OrderStatus {
+  PLACED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+model OrderItem {
+  id       String @id @default(cuid())
+  orderId  String
+  dishId   String
+  quantity Int
+  price    Int    // paise, price at time of order
+
+  order    Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish     Dish   @relation(fields: [dishId], references: [id])
+
+  @@map("order_items")
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  dishId    String
+  orderId   String
+  rating    Int      // 1-5
+  text      String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  dish      Dish     @relation(fields: [dishId], references: [id])
+  order     Order    @relation(fields: [orderId], references: [id])
+
+  @@unique([userId, dishId, orderId])
+  @@map("reviews")
+}
+
+model RewardPoints {
+  id           String   @id @default(cuid())
+  userId       String
+  restaurantId String
+  orderId      String?
+  points       Int
+  type         RewardType
+  description  String?
+  createdAt    DateTime @default(now())
+
+  user         User       @relation(fields: [userId], references: [id])
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
+  order        Order?     @relation(fields: [orderId], references: [id])
+
+  @@map("reward_points")
+}
+
+enum RewardType {
+  EARNED      // Points earned from reviewing
+  REDEEMED    // Points spent on a reward
+}
+
+model RedeemItem {
+  id           String   @id @default(cuid())
+  restaurantId String
+  emoji        String   @default("🎁")
+  name         String
+  pointsNeeded Int
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@map("redeem_items")
+}
